@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QuizMaster — Dynamic MCQ App</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c28;
+    --border: #2a2a3d;
+    --accent: #7c3aed;
+    --accent2: #06b6d4;
+    --correct: #10b981;
+    --wrong: #ef4444;
+    --text: #f0f0ff;
+    --muted: #6b6b8a;
+    --glow: rgba(124, 58, 237, 0.3);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: radial-gradient(ellipse at 30% 20%, rgba(124,58,237,0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 80%, rgba(6,182,212,0.06) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 760px;
+    padding: 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── SCREENS ── */
+  .screen { display: none; animation: fadeUp 0.5s ease forwards; }
+  .screen.active { display: block; }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── HOME SCREEN ── */
+  .home-header {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent2);
+    margin-bottom: 24px;
+  }
+  .logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  h1 {
+    font-size: clamp(2.4rem, 6vw, 3.6rem);
+    font-weight: 800;
+    line-height: 1.05;
+    background: linear-gradient(135deg, #f0f0ff 30%, #a78bfa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 16px;
+  }
+  .subtitle { color: var(--muted); font-size: 1rem; line-height: 1.6; max-width: 420px; margin: 0 auto; }
+
+  .topic-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .topic-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 16px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .topic-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .topic-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 32px var(--glow); }
+  .topic-card:hover::before { opacity: 0.06; }
+  .topic-card.selected { border-color: var(--accent); background: var(--surface2); box-shadow: 0 0 0 2px var(--accent), 0 8px 32px var(--glow); }
+  .topic-card.selected::before { opacity: 0.1; }
+
+  .topic-icon { font-size: 28px; margin-bottom: 10px; display: block; position: relative; }
+  .topic-name { font-size: 0.95rem; font-weight: 700; position: relative; }
+  .topic-desc { font-size: 0.75rem; color: var(--muted); margin-top: 4px; position: relative; }
+
+  .settings-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  .setting-group {
+    flex: 1;
+    min-width: 140px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .setting-label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  .btn-group { display: flex; gap: 6px; }
+  .btn-opt {
+    flex: 1;
+    padding: 8px 6px;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-opt.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-opt:hover:not(.active) { border-color: var(--accent); color: var(--text); }
+
+  /* Custom topic input */
+  .custom-topic-wrap {
+    margin-bottom: 28px;
+    display: none;
+  }
+  .custom-topic-wrap.show { display: block; }
+  .custom-topic-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.9rem;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .custom-topic-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); }
+  .custom-topic-input::placeholder { color: var(--muted); }
+
+  /* ── BUTTONS ── */
+  .btn-primary {
+    width: 100%;
+    padding: 16px;
+    font-family: 'Syne', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--accent), #5b21b6);
+    color: #fff;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+    letter-spacing: 0.04em;
+  }
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0.1);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 12px 40px var(--glow); }
+  .btn-primary:hover::after { opacity: 1; }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+  .btn-secondary {
+    padding: 10px 20px;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-secondary:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  /* ── LOADING SCREEN ── */
+  .loading-box {
+    text-align: center;
+    padding: 80px 20px;
+  }
+  .spinner {
+    width: 56px; height: 56px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 28px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 1.1rem; color: var(--muted); }
+  .loading-topic { color: var(--accent2); font-weight: 700; }
+
+  /* ── QUIZ SCREEN ── */
+  .quiz-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    gap: 12px;
+  }
+  .quiz-meta { font-size: 0.8rem; color: var(--muted); font-family: 'DM Mono', monospace; }
+  .quiz-meta span { color: var(--accent2); font-weight: 500; }
+
+  .progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 99px;
+    transition: width 0.4s cubic-bezier(.4,0,.2,1);
+  }
+
+  .timer-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.9rem;
+    font-weight: 500;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 12px;
+    min-width: 52px;
+    text-align: center;
+    transition: all 0.3s;
+  }
+  .timer-badge.urgent { color: var(--wrong); border-color: var(--wrong); background: rgba(239,68,68,0.08); animation: pulse 0.5s infinite alternate; }
+  @keyframes pulse { to { box-shadow: 0 0 16px rgba(239,68,68,0.3); } }
+
+  .question-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 32px;
+    margin-bottom: 16px;
+  }
+  .q-number {
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 14px;
+  }
+  .q-text {
+    font-size: clamp(1.05rem, 2.5vw, 1.25rem);
+    font-weight: 600;
+    line-height: 1.5;
+  }
+
+  .options-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+
+  .option-btn {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: all 0.18s;
+    text-align: left;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.95rem;
+    color: var(--text);
+    width: 100%;
+  }
+  .option-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--surface2); transform: translateX(4px); }
+  .option-btn:disabled { cursor: default; }
+  .option-btn.correct { border-color: var(--correct); background: rgba(16,185,129,0.08); color: #fff; }
+  .option-btn.wrong   { border-color: var(--wrong);   background: rgba(239,68,68,0.08);   color: #fff; }
+  .option-btn.reveal-correct { border-color: var(--correct); background: rgba(16,185,129,0.05); }
+
+  .opt-key {
+    width: 30px; height: 30px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; font-weight: 700;
+    flex-shrink: 0;
+    font-family: 'DM Mono', monospace;
+    transition: all 0.18s;
+    background: var(--surface2);
+  }
+  .option-btn.correct .opt-key { background: var(--correct); border-color: var(--correct); color: #fff; }
+  .option-btn.wrong   .opt-key { background: var(--wrong);   border-color: var(--wrong);   color: #fff; }
+  .option-btn.reveal-correct .opt-key { border-color: var(--correct); color: var(--correct); }
+
+  .explanation-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent2);
+    border-radius: 12px;
+    padding: 16px 20px;
+    font-size: 0.875rem;
+    color: #c0c0e0;
+    line-height: 1.65;
+    margin-bottom: 16px;
+    animation: fadeUp 0.3s ease;
+    display: none;
+  }
+  .explanation-box.show { display: block; }
+  .explanation-box strong { color: var(--accent2); }
+
+  .quiz-actions { display: flex; gap: 10px; }
+  .quiz-actions .btn-primary { flex: 1; }
+
+  /* ── RESULT SCREEN ── */
+  .result-box { text-align: center; padding: 16px 0 0; }
+  .result-ring {
+    width: 140px; height: 140px;
+    margin: 0 auto 28px;
+    position: relative;
+  }
+  .result-ring svg { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--surface2); stroke-width: 10; }
+  .ring-fg { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 1s cubic-bezier(.4,0,.2,1); }
+  .ring-label {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .ring-pct { font-size: 2rem; font-weight: 800; }
+  .ring-sub { font-size: 0.7rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+
+  .result-title { font-size: 1.6rem; font-weight: 800; margin-bottom: 8px; }
+  .result-msg   { color: var(--muted); font-size: 0.95rem; margin-bottom: 32px; }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 12px;
+  }
+  .stat-val { font-size: 1.6rem; font-weight: 800; }
+  .stat-lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-top: 4px; }
+
+  .review-btn {
+    width: 100%;
+    padding: 14px;
+    margin-bottom: 10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.18s;
+  }
+  .review-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  /* ── REVIEW SCREEN ── */
+  .review-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 24px;
+    margin-bottom: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+  .review-item::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 4px;
+  }
+  .review-item.r-correct::before { background: var(--correct); }
+  .review-item.r-wrong::before   { background: var(--wrong); }
+
+  .review-qnum { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .review-q    { font-size: 0.95rem; font-weight: 600; margin-bottom: 14px; }
+  .review-answers { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .review-ans  { font-size: 0.82rem; padding: 8px 12px; border-radius: 8px; }
+  .review-ans.your-correct { background: rgba(16,185,129,0.12); color: var(--correct); }
+  .review-ans.your-wrong   { background: rgba(239,68,68,0.12);   color: var(--wrong); }
+  .review-ans.correct-ans  { background: rgba(6,182,212,0.08);   color: var(--accent2); }
+  .review-exp { font-size: 0.8rem; color: var(--muted); line-height: 1.6; padding-top: 10px; border-top: 1px solid var(--border); }
+
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: 'Syne', sans-serif;
+    margin-bottom: 24px;
+    transition: color 0.15s;
+  }
+  .back-btn:hover { color: var(--text); }
+
+  .error-msg {
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 0.875rem;
+    color: #fca5a5;
+    margin-bottom: 16px;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+
+  @media (max-width: 520px) {
+    .stats-grid { grid-template-columns: repeat(3, 1fr); }
+    .topic-grid { grid-template-columns: 1fr 1fr; }
+    .question-card { padding: 22px 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ══ HOME SCREEN ══ -->
+  <div class="screen active" id="screen-home">
+    <div class="home-header">
+      <div class="logo"><span class="logo-dot"></span>QuizMaster AI</div>
+      <h1>Test Your<br>Knowledge</h1>
+      <p class="subtitle">Pick a topic, set your difficulty, and challenge yourself with AI-generated questions.</p>
+    </div>
+
+    <p style="font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;font-weight:600;">Choose a Topic</p>
+    <div class="topic-grid">
+      <div class="topic-card" data-topic="General Knowledge">
+        <span class="topic-icon">🧠</span>
+        <div class="topic-name">General Knowledge</div>
+        <div class="topic-desc">Mixed trivia</div>
+      </div>
+      <div class="topic-card" data-topic="Science & Technology">
+        <span class="topic-icon">🔬</span>
+        <div class="topic-name">Science & Tech</div>
+        <div class="topic-desc">Physics, biology, CS</div>
+      </div>
+      <div class="topic-card" data-topic="World History">
+        <span class="topic-icon">🏛️</span>
+        <div class="topic-name">World History</div>
+        <div class="topic-desc">Events & empires</div>
+      </div>
+      <div class="topic-card" data-topic="Mathematics">
+        <span class="topic-icon">📐</span>
+        <div class="topic-name">Mathematics</div>
+        <div class="topic-desc">Numbers & logic</div>
+      </div>
+      <div class="topic-card" data-topic="Geography">
+        <span class="topic-icon">🌍</span>
+        <div class="topic-name">Geography</div>
+        <div class="topic-desc">Countries & capitals</div>
+      </div>
+      <div class="topic-card custom-card" data-topic="custom">
+        <span class="topic-icon">✏️</span>
+        <div class="topic-name">Custom Topic</div>
+        <div class="topic-desc">Your own subject</div>
+      </div>
+    </div>
+
+    <div class="custom-topic-wrap" id="custom-wrap">
+      <input type="text" class="custom-topic-input" id="custom-topic-input" placeholder="e.g. Indian Cricket, Python Programming, Marvel Comics…" maxlength="80">
+    </div>
+
+    <div class="settings-row">
+      <div class="setting-group">
+        <div class="setting-label">Difficulty</div>
+        <div class="btn-group">
+          <button class="btn-opt active" data-setting="difficulty" data-val="Easy">Easy</button>
+          <button class="btn-opt" data-setting="difficulty" data-val="Medium">Med</button>
+          <button class="btn-opt" data-setting="difficulty" data-val="Hard">Hard</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label">Questions</div>
+        <div class="btn-group">
+          <button class="btn-opt" data-setting="count" data-val="5">5</button>
+          <button class="btn-opt active" data-setting="count" data-val="10">10</button>
+          <button class="btn-opt" data-setting="count" data-val="15">15</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label">Timer / Q</div>
+        <div class="btn-group">
+          <button class="btn-opt" data-setting="timer" data-val="0">Off</button>
+          <button class="btn-opt active" data-setting="timer" data-val="30">30s</button>
+          <button class="btn-opt" data-setting="timer" data-val="60">60s</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="error-msg" id="home-error">Please select a topic before starting the quiz.</div>
+    <button class="btn-primary" id="start-btn">Generate Quiz →</button>
+  </div>
+
+  <!-- ══ LOADING SCREEN ══ -->
+  <div class="screen" id="screen-loading">
+    <div class="loading-box">
+      <div class="spinner"></div>
+      <div class="loading-text">Generating questions on<br><span class="loading-topic" id="loading-topic-name"></span></div>
+    </div>
+  </div>
+
+  <!-- ══ QUIZ SCREEN ══ -->
+  <div class="screen" id="screen-quiz">
+    <div class="quiz-topbar">
+      <div class="quiz-meta">Q <span id="q-current">1</span> / <span id="q-total">10</span></div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="timer-badge" id="timer-badge">—</div>
+    </div>
+
+    <div class="question-card">
+      <div class="q-number" id="q-number">Question 1</div>
+      <div class="q-text" id="q-text">Loading…</div>
+    </div>
+
+    <div class="options-list" id="options-list"></div>
+    <div class="explanation-box" id="explanation-box"></div>
+
+    <div class="quiz-actions">
+      <button class="btn-secondary" id="skip-btn">Skip</button>
+      <button class="btn-primary" id="next-btn" style="display:none;">Next Question →</button>
+    </div>
+  </div>
+
+  <!-- ══ RESULT SCREEN ══ -->
+  <div class="screen" id="screen-result">
+    <div class="result-box">
+      <div class="result-ring">
+        <svg viewBox="0 0 140 140" width="140" height="140">
+          <circle class="ring-bg" cx="70" cy="70" r="60"/>
+          <circle class="ring-fg" id="ring-fg" cx="70" cy="70" r="60"/>
+        </svg>
+        <div class="ring-label">
+          <div class="ring-pct" id="ring-pct">0%</div>
+          <div class="ring-sub">Score</div>
+        </div>
+      </div>
+      <div class="result-title" id="result-title">Well done!</div>
+      <div class="result-msg" id="result-msg"></div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val" id="stat-correct" style="color:var(--correct)">0</div>
+          <div class="stat-lbl">Correct</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-wrong" style="color:var(--wrong)">0</div>
+          <div class="stat-lbl">Wrong</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val" id="stat-skipped" style="color:var(--muted)">0</div>
+          <div class="stat-lbl">Skipped</div>
+        </div>
+      </div>
+      <button class="review-btn" id="review-btn">📋 Review Answers</button>
+      <button class="btn-primary" id="play-again-btn">Play Again</button>
+    </div>
+  </div>
+
+  <!-- ══ REVIEW SCREEN ══ -->
+  <div class="screen" id="screen-review">
+    <button class="back-btn" id="back-to-result">← Back to Results</button>
+    <div id="review-list"></div>
+  </div>
+
+</div>
+
+<script>
+const KEYS = ['A','B','C','D'];
+
+let settings = { topic: '', difficulty: 'Easy', count: 10, timer: 30 };
+let quiz = { questions: [], index: 0, answers: [], score: 0, skipped: 0 };
+let timerInterval = null;
+let timeLeft = 0;
+
+// ── Topic selection
+document.querySelectorAll('.topic-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.topic-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    const t = card.dataset.topic;
+    settings.topic = t === 'custom' ? '' : t;
+    const wrap = document.getElementById('custom-wrap');
+    if (t === 'custom') { wrap.classList.add('show'); settings.topic = ''; }
+    else wrap.classList.remove('show');
+    document.getElementById('home-error').classList.remove('show');
+  });
+});
+
+document.getElementById('custom-topic-input').addEventListener('input', e => {
+  settings.topic = e.target.value.trim();
+});
+
+// ── Setting buttons
+document.querySelectorAll('.btn-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const s = btn.dataset.setting;
+    document.querySelectorAll(`.btn-opt[data-setting="${s}"]`).forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    settings[s] = isNaN(btn.dataset.val) ? btn.dataset.val : Number(btn.dataset.val);
+  });
+});
+
+// ── Start quiz
+document.getElementById('start-btn').addEventListener('click', async () => {
+  if (!settings.topic) {
+    document.getElementById('home-error').classList.add('show');
+    return;
+  }
+  showScreen('loading');
+  document.getElementById('loading-topic-name').textContent = settings.topic;
+  try {
+    const questions = await fetchQuestions();
+    quiz.questions = questions;
+    quiz.index = 0;
+    quiz.answers = [];
+    quiz.score = 0;
+    quiz.skipped = 0;
+    showScreen('quiz');
+    renderQuestion();
+  } catch(e) {
+    showScreen('home');
+    document.getElementById('home-error').textContent = 'Failed to generate quiz. Please try again.';
+    document.getElementById('home-error').classList.add('show');
+  }
+});
+
+async function fetchQuestions() {
+  const prompt = `Generate exactly ${settings.count} multiple-choice quiz questions about "${settings.topic}" at ${settings.difficulty} difficulty.
+
+Return ONLY a valid JSON array (no markdown, no explanation) in this exact format:
+[
+  {
+    "question": "Question text here?",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "answer": 0,
+    "explanation": "Brief explanation of why the answer is correct."
+  }
+]
+
+Rules:
+- "answer" is the 0-based index of the correct option in the "options" array
+- Each question must have exactly 4 options
+- Questions should be clear and unambiguous
+- Explanations should be 1-2 sentences
+- Do NOT include markdown, code fences, or any text outside the JSON array`;
+
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-20250514',
+      max_tokens: 4000,
+      messages: [{ role: 'user', content: prompt }]
+    })
+  });
+
+  if (!response.ok) throw new Error('API error');
+  const data = await response.json();
+  const text = data.content.map(b => b.text || '').join('');
+  const clean = text.replace(/```json|```/g, '').trim();
+  const parsed = JSON.parse(clean);
+  if (!Array.isArray(parsed) || parsed.length === 0) throw new Error('Bad response');
+  return parsed;
+}
+
+// ── Render question
+function renderQuestion() {
+  const q = quiz.questions[quiz.index];
+  const total = quiz.questions.length;
+
+  document.getElementById('q-current').textContent = quiz.index + 1;
+  document.getElementById('q-total').textContent = total;
+  document.getElementById('q-number').textContent = `Question ${quiz.index + 1}`;
+  document.getElementById('q-text').textContent = q.question;
+  document.getElementById('progress-fill').style.width = `${(quiz.index / total) * 100}%`;
+
+  const optList = document.getElementById('options-list');
+  optList.innerHTML = '';
+  q.options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.innerHTML = `<span class="opt-key">${KEYS[i]}</span>${opt}`;
+    btn.addEventListener('click', () => selectAnswer(i));
+    optList.appendChild(btn);
+  });
+
+  document.getElementById('explanation-box').classList.remove('show');
+  document.getElementById('explanation-box').innerHTML = '';
+  document.getElementById('next-btn').style.display = 'none';
+  document.getElementById('skip-btn').style.display = '';
+
+  startTimer();
+}
+
+// ── Timer
+function startTimer() {
+  clearInterval(timerInterval);
+  const badge = document.getElementById('timer-badge');
+  if (!settings.timer) { badge.textContent = '—'; badge.classList.remove('urgent'); return; }
+  timeLeft = settings.timer;
+  badge.textContent = timeLeft + 's';
+  badge.classList.remove('urgent');
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    badge.textContent = timeLeft + 's';
+    if (timeLeft <= 10) badge.classList.add('urgent');
+    if (timeLeft <= 0) {
+      clearInterval(timerInterval);
+      skipQuestion();
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  document.getElementById('timer-badge').classList.remove('urgent');
+}
+
+// ── Answer
+function selectAnswer(chosen) {
+  stopTimer();
+  const q = quiz.questions[quiz.index];
+  const correct = q.answer;
+  const btns = document.querySelectorAll('.option-btn');
+
+  btns.forEach(b => b.disabled = true);
+  btns[chosen].classList.add(chosen === correct ? 'correct' : 'wrong');
+  if (chosen !== correct) btns[correct].classList.add('reveal-correct');
+
+  quiz.answers.push({ chosen, correct, skipped: false });
+  if (chosen === correct) quiz.score++;
+
+  const expBox = document.getElementById('explanation-box');
+  expBox.innerHTML = `<strong>💡 Explanation:</strong> ${q.explanation}`;
+  expBox.classList.add('show');
+
+  document.getElementById('skip-btn').style.display = 'none';
+  document.getElementById('next-btn').style.display = '';
+  document.getElementById('next-btn').textContent = quiz.index + 1 < quiz.questions.length ? 'Next Question →' : 'See Results →';
+}
+
+// ── Skip
+function skipQuestion() {
+  stopTimer();
+  quiz.answers.push({ chosen: -1, correct: quiz.questions[quiz.index].answer, skipped: true });
+  quiz.skipped++;
+
+  const btns = document.querySelectorAll('.option-btn');
+  btns.forEach(b => b.disabled = true);
+  btns[quiz.questions[quiz.index].answer].classList.add('reveal-correct');
+
+  const expBox = document.getElementById('explanation-box');
+  expBox.innerHTML = `<strong>⏭️ Skipped.</strong> ${quiz.questions[quiz.index].explanation}`;
+  expBox.classList.add('show');
+
+  document.getElementById('skip-btn').style.display = 'none';
+  document.getElementById('next-btn').style.display = '';
+  document.getElementById('next-btn').textContent = quiz.index + 1 < quiz.questions.length ? 'Next Question →' : 'See Results →';
+}
+
+document.getElementById('skip-btn').addEventListener('click', skipQuestion);
+
+document.getElementById('next-btn').addEventListener('click', () => {
+  quiz.index++;
+  if (quiz.index < quiz.questions.length) {
+    renderQuestion();
+  } else {
+    showResults();
+  }
+});
+
+// ── Results
+function showResults() {
+  stopTimer();
+  showScreen('result');
+  const total = quiz.questions.length;
+  const pct = Math.round((quiz.score / total) * 100);
+  const wrong = total - quiz.score - quiz.skipped;
+
+  document.getElementById('stat-correct').textContent = quiz.score;
+  document.getElementById('stat-wrong').textContent = wrong;
+  document.getElementById('stat-skipped').textContent = quiz.skipped;
+  document.getElementById('ring-pct').textContent = pct + '%';
+
+  const circumference = 2 * Math.PI * 60;
+  const ring = document.getElementById('ring-fg');
+  ring.style.strokeDasharray = circumference;
+  ring.style.strokeDashoffset = circumference;
+  if (pct >= 70) { ring.style.stroke = 'var(--correct)'; }
+  else if (pct >= 40) { ring.style.stroke = 'var(--accent2)'; }
+  else { ring.style.stroke = 'var(--wrong)'; }
+  setTimeout(() => { ring.style.strokeDashoffset = circumference - (pct/100) * circumference; }, 100);
+
+  const msgs = [
+    [90, 'Outstanding! 🎉', 'You absolutely nailed it. Impressive performance!'],
+    [70, 'Great job! 👏', 'You know your stuff. A little more practice and you\'ll be perfect.'],
+    [50, 'Not bad! 💪', 'Decent effort. Review the explanations to level up.'],
+    [0,  'Keep going! 📚', 'Every quiz is a chance to learn. Review and try again!']
+  ];
+  for (const [min, title, msg] of msgs) {
+    if (pct >= min) {
+      document.getElementById('result-title').textContent = title;
+      document.getElementById('result-msg').textContent = `You scored ${quiz.score} out of ${total} on ${settings.topic}.`;
+      break;
+    }
+  }
+}
+
+// ── Review
+document.getElementById('review-btn').addEventListener('click', () => {
+  const list = document.getElementById('review-list');
+  list.innerHTML = '';
+  quiz.questions.forEach((q, i) => {
+    const ans = quiz.answers[i];
+    const isCorrect = !ans.skipped && ans.chosen === ans.correct;
+    const div = document.createElement('div');
+    div.className = `review-item ${isCorrect ? 'r-correct' : 'r-wrong'}`;
+
+    let answersHTML = '';
+    if (ans.skipped) {
+      answersHTML = `<div class="review-ans your-wrong">⏭️ Skipped</div>`;
+    } else if (isCorrect) {
+      answersHTML = `<div class="review-ans your-correct">✓ Your answer: ${q.options[ans.chosen]}</div>`;
+    } else {
+      answersHTML = `<div class="review-ans your-wrong">✗ Your answer: ${q.options[ans.chosen]}</div>
+                     <div class="review-ans correct-ans">✓ Correct: ${q.options[ans.correct]}</div>`;
+    }
+
+    div.innerHTML = `
+      <div class="review-qnum">Question ${i+1}</div>
+      <div class="review-q">${q.question}</div>
+      <div class="review-answers">${answersHTML}</div>
+      <div class="review-exp">${q.explanation}</div>`;
+    list.appendChild(div);
+  });
+  showScreen('review');
+});
+
+document.getElementById('back-to-result').addEventListener('click', () => showScreen('result'));
+
+document.getElementById('play-again-btn').addEventListener('click', () => showScreen('home'));
+
+// ── Utility
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(`screen-${name}`).classList.add('active');
+}
+</script>
+</body>
+</html>
